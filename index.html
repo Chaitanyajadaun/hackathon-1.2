@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trash Sorter – Waste Segregation Game</title>
+  <style>
+    :root{
+      --bg:#0b1220;
+      --card:#121a2b;
+      --muted:#8aa0b8;
+      --accent:#2dd4bf;
+      --good:#22c55e;
+      --bad:#ef4444;
+      --plastic:#60a5fa;
+      --paper:#f59e0b;
+      --organic:#22c55e;
+      --ewaste:#a78bfa;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial; color:#e5e7eb;
+      background: radial-gradient(1200px 800px at 80% -10%, #113, transparent),
+                  radial-gradient(900px 600px at -10% 20%, #061427, transparent),
+                  var(--bg);
+      overflow:hidden;
+    }
+    .app{max-width:1100px; margin:0 auto; padding:16px;}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px}
+    h1{font-size:clamp(20px,3vw,28px); margin:0; line-height:1.2;}
+    .subtitle{font-size:12px; color:var(--muted)}
+
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px 14px; backdrop-filter: blur(6px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+    }
+    .scoreboard{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+    .chip{display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; background:#0e1729; border:1px solid rgba(255,255,255,0.08)}
+    .chip b{font-size:14px}
+
+    .controls{display:flex; gap:8px; flex-wrap:wrap}
+    button{cursor:pointer; border:none; border-radius:10px; padding:10px 14px; font-weight:600; color:#0b1220; background:var(--accent);}
+    button.secondary{background:#1f2937; color:#e5e7eb; border:1px solid rgba(255,255,255,0.08)}
+    button.ghost{background:transparent; color:#e5e7eb; border:1px solid rgba(255,255,255,0.2)}
+    button:disabled{opacity:.6; cursor:not-allowed}
+
+    .game{position:relative; height:66vh; min-height:460px; border-radius:18px; overflow:hidden; border:1px solid rgba(255,255,255,0.08);
+      background:
+        radial-gradient(1200px 300px at 50% 100%, rgba(45,212,191,0.08), transparent),
+        linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02)),
+        url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M0 39h40" stroke="%23566" stroke-opacity="0.2"/><path d="M39 0v40" stroke="%23566" stroke-opacity="0.2"/></svg>');
+      background-size: auto, auto, 40px 40px;
+    }
+
+    .items-layer{position:absolute; inset:0; padding:8px;}
+
+    .bins{position:absolute; left:0; right:0; bottom:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; padding:12px}
+    .bin{position:relative; border-radius:16px; padding:10px; height:120px; transition:transform .15s ease, box-shadow .15s ease; border:1px solid rgba(255,255,255,0.08)}
+    .bin:hover{transform:translateY(-2px)}
+    .bin-label{position:absolute; left:10px; top:10px; font-size:12px; color:#0b1220; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.9)}
+    .bin-emoji{position:absolute; right:10px; bottom:10px; font-size:28px; opacity:.9}
+
+    .bin.plastic{background:linear-gradient(180deg, rgba(96,165,250,.25), rgba(96,165,250,.15));}
+    .bin.paper{background:linear-gradient(180deg, rgba(245,158,11,.25), rgba(245,158,11,.15));}
+    .bin.organic{background:linear-gradient(180deg, rgba(34,197,94,.25), rgba(34,197,94,.15));}
+    .bin.ewaste{background:linear-gradient(180deg, rgba(167,139,250,.25), rgba(167,139,250,.15));}
+
+    .item{position:absolute; width:72px; height:72px; display:flex; align-items:center; justify-content:center; font-size:40px; border-radius:16px;
+      background:#0f172a; border:1px solid rgba(255,255,255,0.1); box-shadow:0 8px 18px rgba(0,0,0,.35);
+      touch-action:none; user-select:none; transition: transform .1s ease;}
+    .item.dragging{transform:scale(1.06)}
+    .item-tag{position:absolute; bottom:6px; left:6px; font-size:10px; background:rgba(255,255,255,.9); color:#0b1220; padding:2px 6px; border-radius:8px; font-weight:700}
+
+    .toast{position:fixed; left:50%; transform:translateX(-50%); top:12px; padding:10px 14px; border-radius:999px; background:#0e1729; border:1px solid rgba(255,255,255,0.12); display:none}
+
+    .modal-backdrop{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; padding:16px}
+    .modal{max-width:620px; width:100%; background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.03)); border:1px solid rgba(255,255,255,.1);
+      border-radius:18px; padding:20px}
+    .modal h2{margin:0 0 6px}
+    .fact{font-size:14px; color:#d1d5db; background:#0e1729; border:1px solid rgba(255,255,255,.08); padding:12px 14px; border-radius:12px}
+
+    .shake{animation:shake .3s}
+    @keyframes shake{
+      0%{transform:translateX(0)} 25%{transform:translateX(-6px)} 50%{transform:translateX(6px)} 75%{transform:translateX(-3px)} 100%{transform:translateX(0)}
+    }
+
+    .pulse{animation:pulse .8s ease}
+    @keyframes pulse{
+      0%{box-shadow:0 0 0 0 rgba(34,197,94,.7)} 100%{box-shadow:0 0 0 18px rgba(34,197,94,0)}
+    }
+
+    @media (max-width: 720px){
+      .bin{height:96px}
+      .item{width:64px; height:64px; font-size:34px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>♻️ Trash Sorter</h1>
+        <div class="subtitle">Drag & drop items into the correct recycling bins before time runs out.</div>
+      </div>
+      <div class="controls">
+        <button id="startBtn">Start</button>
+        <button id="restartBtn" class="secondary" disabled>Restart</button>
+        <button id="muteBtn" class="ghost" aria-pressed="false">🔊 Sound</button>
+      </div>
+    </header>
+
+    <div class="panel scoreboard">
+      <div class="chip"><span>⭐</span><b>Score:</b>&nbsp;<span id="score">0</span></div>
+      <div class="chip"><span>⏱️</span><b>Time:</b>&nbsp;<span id="timer">60</span>s</div>
+      <div class="chip"><span>🎯</span><b>Level:</b>&nbsp;<span id="level">1</span></div>
+      <div class="chip"><span>🏆</span><b>Best:</b>&nbsp;<span id="bestScore">0</span></div>
+    </div>
+
+    <div class="game" id="game">
+      <div class="items-layer" id="itemsLayer"></div>
+      <div class="bins">
+        <div class="bin plastic" data-type="plastic">
+          <div class="bin-label">Plastic</div>
+          <div class="bin-emoji">🧴</div>
+        </div>
+        <div class="bin paper" data-type="paper">
+          <div class="bin-label">Paper</div>
+          <div class="bin-emoji">📄</div>
+        </div>
+        <div class="bin organic" data-type="organic">
+          <div class="bin-label">Organic</div>
+          <div class="bin-emoji">🍌</div>
+        </div>
+        <div class="bin ewaste" data-type="ewaste">
+          <div class="bin-label">E‑waste</div>
+          <div class="bin-emoji">🔋</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <h2 id="modalTitle">Level Complete!</h2>
+      <p class="fact" id="factText"></p>
+      <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
+        <button id="nextBtn">Continue ▶</button>
+        <button id="closeBtn" class="secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Game Data -----------------------------------------------------------
+    const FACTS = [
+      "Recycling one aluminum can saves enough energy to run a TV for 3 hours!",
+      "Recycling one plastic bottle can save enough energy to power a 60W bulb for up to 6 hours.",
+      "Paper can be recycled up to seven times before the fibers become too short.",
+      "Food scraps and yard waste make up over 20% of what we throw away and should be composted.",
+      "E‑waste contains valuable metals like gold and copper—recycle it at proper centers.",
+      "Glass is 100% recyclable and can be recycled endlessly without loss in quality.",
+      "Recycling a stack of newspaper three feet high can save one whole tree.",
+      "Battery recycling prevents toxic heavy metals from polluting soil and water.",
+      "Rinsing containers before recycling helps keep entire batches from being contaminated.",
+      "Composting organic waste reduces methane emissions from landfills."
+    ];
+
+    const ITEM_POOL = [
+      { type:'plastic', label:'Bottle', emoji:'🧴' },
+      { type:'plastic', label:'Cup', emoji:'🥤' },
+      { type:'plastic', label:'Bag', emoji:'🛍️' },
+      { type:'paper',   label:'Newspaper', emoji:'🗞️' },
+      { type:'paper',   label:'Cardboard', emoji:'📦' },
+      { type:'paper',   label:'Notebook', emoji:'📔' },
+      { type:'organic', label:'Banana Peel', emoji:'🍌' },
+      { type:'organic', label:'Apple Core', emoji:'🍎' },
+      { type:'organic', label:'Leaf', emoji:'🍃' },
+      { type:'ewaste',  label:'Battery', emoji:'🔋' },
+      { type:'ewaste',  label:'Chip', emoji:'💾' },
+      { type:'ewaste',  label:'Cable', emoji:'🔌' },
+    ];
+
+    const CONFIG = {
+      baseTime: 60,            // seconds Level 1
+      timeDecrement: 6,        // seconds less per level
+      minTime: 24,             // minimum per level
+      baseItems: 10,           // items Level 1
+      itemsIncrement: 4,       // + per level
+      pointsCorrect: 10,
+      pointsWrong: 5
+    };
+
+    // --- State --------------------------------------------------------------
+    const state = {
+      level: 1,
+      score: 0,
+      timeLeft: CONFIG.baseTime,
+      running: false,
+      itemsRemaining: 0,
+      muted: false,
+      drag:{ active:false, target:null, offsetX:0, offsetY:0, originX:0, originY:0 }
+    };
+
+    // --- Elements -----------------------------------------------------------
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level');
+    const timerEl = document.getElementById('timer');
+    const bestEl  = document.getElementById('bestScore');
+    const itemsLayer = document.getElementById('itemsLayer');
+    const gameEl = document.getElementById('game');
+    const toastEl = document.getElementById('toast');
+
+    const modal = document.getElementById('modal');
+    const factText = document.getElementById('factText');
+    const modalTitle = document.getElementById('modalTitle');
+
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const closeBtn = document.getElementById('closeBtn');
+    const muteBtn = document.getElementById('muteBtn');
+
+    bestEl.textContent = localStorage.getItem('trash_sorter_best') || 0;
+
+    // --- Utility ------------------------------------------------------------
+    const rand = (min, max) => Math.random() * (max - min) + min;
+    const choice = arr => arr[Math.floor(Math.random()*arr.length)];
+
+    function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+    function showToast(msg){
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      setTimeout(()=> toastEl.style.display = 'none', 900);
+    }
+
+    function playBeep(good=true){
+      if(state.muted) return;
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type = good? 'sine' : 'square';
+      o.frequency.value = good? 660 : 180;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+      o.start(); o.stop(ctx.currentTime + 0.2);
+    }
+
+    function setRunning(r){ state.running = r; startBtn.disabled = r; restartBtn.disabled = !r; }
+
+    function updateHud(){
+      scoreEl.textContent = state.score;
+      levelEl.textContent = state.level;
+      timerEl.textContent = state.timeLeft;
+    }
+
+    function levelConfig(level){
+      const time = clamp(CONFIG.baseTime - CONFIG.timeDecrement*(level-1), CONFIG.minTime, 999);
+      const items = CONFIG.baseItems + CONFIG.itemsIncrement*(level-1);
+      return {time, items};
+    }
+
+    // --- Items --------------------------------------------------------------
+    function spawnItems(n){
+      itemsLayer.innerHTML = '';
+      const pad = 16; // keep away from edges
+      const area = itemsLayer.getBoundingClientRect();
+      for(let i=0;i<n;i++){
+        const data = choice(ITEM_POOL);
+        const el = document.createElement('div');
+        el.className = 'item';
+        el.dataset.type = data.type;
+        el.style.left = `${rand(pad, Math.max(0, area.width-80))}px`;
+        el.style.top  = `${rand(pad, Math.max(0, area.height-240))}px`; // avoid bins
+        el.innerHTML = `${data.emoji}<span class="item-tag">${data.label}</span>`;
+
+        // Pointer-driven drag (works for mouse + touch)
+        el.addEventListener('pointerdown', onPointerDown);
+        itemsLayer.appendChild(el);
+      }
+      state.itemsRemaining = n;
+    }
+
+    function onPointerDown(e){
+      if(!state.running) return;
+      const target = e.currentTarget;
+      target.setPointerCapture(e.pointerId);
+      state.drag.active = true; state.drag.target = target; target.classList.add('dragging');
+      const r = target.getBoundingClientRect();
+      state.drag.offsetX = e.clientX - r.left;
+      state.drag.offsetY = e.clientY - r.top;
+      state.drag.originX = r.left; state.drag.originY = r.top;
+    }
+
+    function onPointerMove(e){
+      if(!state.drag.active) return;
+      const t = state.drag.target; if(!t) return;
+      const parent = itemsLayer.getBoundingClientRect();
+      let x = e.clientX - parent.left - state.drag.offsetX;
+      let y = e.clientY - parent.top  - state.drag.offsetY;
+      x = clamp(x, 0, parent.width - t.offsetWidth);
+      y = clamp(y, 0, parent.height - t.offsetHeight);
+      t.style.left = x + 'px';
+      t.style.top  = y + 'px';
+    }
+
+    function intersects(a, b){
+      return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+    }
+
+    function onPointerUp(e){
+      if(!state.drag.active) return;
+      const t = state.drag.target; if(!t) return;
+      t.releasePointerCapture(e.pointerId);
+      t.classList.remove('dragging');
+      state.drag.active = false;
+
+      const bins = document.querySelectorAll('.bin');
+      const ir = t.getBoundingClientRect();
+      let droppedOn = null;
+      bins.forEach(b=>{ const br = b.getBoundingClientRect(); if(intersects(ir, br)) droppedOn = b; });
+
+      if(droppedOn){
+        const ok = droppedOn.dataset.type === t.dataset.type;
+        if(ok){
+          state.score += CONFIG.pointsCorrect;
+          t.classList.add('pulse');
+          playBeep(true);
+          setTimeout(()=>{ t.remove(); checkLevelClear(); }, 140);
+          showToast('+10 Correct');
+        } else {
+          state.score -= CONFIG.pointsWrong;
+          t.classList.add('shake');
+          playBeep(false);
+          setTimeout(()=> t.classList.remove('shake'), 320);
+          showToast('-5 Wrong bin');
+        }
+        updateHud();
+      }
+    }
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    function checkLevelClear(){
+      state.itemsRemaining--;
+      if(state.itemsRemaining <= 0){
+        // Win level
+        endLevel(true);
+      }
+    }
+
+    // --- Levels & Timer -----------------------------------------------------
+    let timerId = null;
+
+    function startLevel(first=false){
+      const {time, items} = levelConfig(state.level);
+      state.timeLeft = time; updateHud();
+      spawnItems(items);
+      setRunning(true);
+      if(timerId) clearInterval(timerId);
+      timerId = setInterval(()=>{
+        if(!state.running) return;
+        state.timeLeft--; updateHud();
+        if(state.timeLeft <= 0){ endLevel(false); }
+      }, 1000);
+      if(first) showToast(`Level ${state.level} started!`);
+    }
+
+    function endLevel(won){
+      setRunning(false);
+      clearInterval(timerId); timerId = null;
+      const best = Math.max(Number(localStorage.getItem('trash_sorter_best')||0), state.score);
+      localStorage.setItem('trash_sorter_best', best);
+      bestEl.textContent = best;
+
+      modal.style.display = 'flex';
+      modalTitle.textContent = won ? `Level ${state.level} complete!` : 'Time\'s up!';
+      factText.textContent = choice(FACTS);
+      nextBtn.textContent = won ? 'Next Level ▶' : 'Retry ▶';
+      nextBtn.dataset.action = won ? 'next' : 'retry';
+    }
+
+    function closeModal(){ modal.style.display='none'; }
+
+    // --- Controls -----------------------------------------------------------
+    startBtn.addEventListener('click', ()=>{
+      state.level = 1; state.score = 0; updateHud();
+      startLevel(true);
+    });
+
+    restartBtn.addEventListener('click', ()=>{
+      closeModal();
+      itemsLayer.innerHTML = '';
+      const keepLevel = state.level;
+      state.score = 0; updateHud();
+      state.level = keepLevel; // restart same level fresh
+      startLevel();
+    });
+
+    nextBtn.addEventListener('click', ()=>{
+      const action = nextBtn.dataset.action;
+      closeModal();
+      itemsLayer.innerHTML = '';
+      if(action === 'next'){
+        state.level += 1; startLevel();
+      } else {
+        // retry same level
+        startLevel();
+      }
+    });
+
+    closeBtn.addEventListener('click', closeModal);
+
+    muteBtn.addEventListener('click', ()=>{
+      state.muted = !state.muted;
+      muteBtn.textContent = state.muted ? '🔇 Muted' : '🔊 Sound';
+      muteBtn.setAttribute('aria-pressed', String(state.muted));
+    });
+
+    // Accessibility: keyboard start with Enter/Space
+    window.addEventListener('keydown', (e)=>{
+      if((e.key === 'Enter' || e.key === ' ') && !state.running){ startBtn.click(); }
+    });
+
+    // Start paused, waiting for user gesture.
+  </script>
+</body>
+</html>
